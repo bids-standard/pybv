@@ -770,6 +770,44 @@ def test_overwrite(tmpdir):
         )
 
 
+@pytest.mark.parametrize("description", ["trial,500", "left, right, rest"])
+def test_commas_in_comment(tmp_path, description):
+    """Commas in a comment must not shift the marker's timing fields."""
+    event = dict(type="Comment", description=description, onset=100, duration=20)
+    write_brainvision(
+        data=data,
+        sfreq=sfreq,
+        ch_names=ch_names,
+        fname_base=fname,
+        folder_out=tmp_path,
+        events=[event],
+    )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr")
+    assert_array_equal(raw.annotations.description, [f"Comment/{description}"])
+    assert_array_equal(raw.annotations.onset, [100 / sfreq])
+    assert_array_equal(raw.annotations.duration, [20 / sfreq])
+
+
+@pytest.mark.parametrize("description", ["a\nb", "a\rb", "a\r\nb", "a\n"])
+def test_newline_in_comment(tmp_path, description):
+    """Validate every comment before creating the output directory."""
+    folder_out = tmp_path / "recording"
+    comments = [
+        dict(type="Comment", description="first, valid", onset=0),
+        dict(type="Comment", description=description, onset=100),
+    ]
+    with pytest.raises(ValueError, match="must not contain newlines"):
+        write_brainvision(
+            data=data,
+            sfreq=sfreq,
+            ch_names=ch_names,
+            fname_base=fname,
+            folder_out=folder_out,
+            events=comments,
+        )
+    assert not folder_out.exists()
+
+
 def test_event_writing(tmpdir):
     """Test writing some advanced event specifications."""
     kwargs = dict(
