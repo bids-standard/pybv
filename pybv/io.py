@@ -136,7 +136,8 @@ def write_brainvision(
         available in ``"°C"``, which ``pybv`` will not scale.
     fmt : str
         Binary format the data should be written as. Valid choices are
-        ``"binary_float32"`` (default) and ``"binary_int16"``.
+        ``"binary_float32"`` (default) and ``"binary_int16"``. Use ``"binary_float32"``
+        to preserve NaNs. Writing NaNs with ``"binary_int16"`` raises a ``ValueError``.
     meas_date : datetime.datetime | str | None
         The measurement date specified as a :class:`datetime.datetime` object.
         Alternatively, can be a string in the format "YYYYMMDDhhmmssuuuuuu" ("u" stands
@@ -773,7 +774,16 @@ def _check_data_in_range(data, dtype):
     if fun is None:  # pragma: no cover
         msg = f"Unsupported format encountered: {dtype}"
         raise ValueError(msg)
-    if data.min() <= fun(dtype).min or data.max() >= fun(dtype).max:
+    if dtype == np.float32:
+        # Ignore NaNs without warning when all samples are NaN.
+        data_min = np.fmin.reduce(data, axis=None)
+        data_max = np.fmax.reduce(data, axis=None)
+    else:
+        data_min = data.min()
+        if np.isnan(data_min):  # int16 cannot represent NaNs
+            return False
+        data_max = data.max()
+    if data_min <= fun(dtype).min or data_max >= fun(dtype).max:
         return False
     return True
 

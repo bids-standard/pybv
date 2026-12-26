@@ -583,6 +583,41 @@ def test_format_resolution_unit(tmpdir, format, resolution, unit):  # noqa: A002
     assert_allclose(data, raw_written.get_data(), atol=absolute_tolerance)
 
 
+@pytest.mark.parametrize(
+    "fmt, sample",
+    [
+        ("binary_int16", 1e-6),
+        ("binary_int16", 4e-3),
+        ("binary_float32", 1e32),
+        ("binary_float32", -1e32),
+    ],
+)
+def test_nan_range_check(tmp_path, fmt, sample):
+    """A NaN cannot be stored as int16 or hide an overflow on another channel."""
+    with pytest.raises(ValueError, match="can not be represented"):
+        write_brainvision(
+            data=np.array([[sample, 0.0], [np.nan, 0.0]]),
+            sfreq=sfreq,
+            ch_names=["Fz", "Cz"],
+            fname_base=fname,
+            folder_out=tmp_path,
+            fmt=fmt,
+        )
+    assert not any(tmp_path.iterdir())
+
+
+@pytest.mark.filterwarnings("error:All-NaN slice encountered")
+@pytest.mark.parametrize("sample", [1e-6, np.nan])
+def test_float32_nan_roundtrip(tmp_path, sample):
+    """Float32 retains missing samples, including an all-NaN recording."""
+    data = np.array([[sample, np.nan]])
+    write_brainvision(
+        data=data, sfreq=sfreq, ch_names=["Fz"], fname_base=fname, folder_out=tmp_path
+    )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr", preload=True)
+    assert_allclose(raw.get_data(), data)
+
+
 @pytest.mark.parametrize("sfreq", [100, 125, 128, 500, 512, 1000, 1024, 512.1])
 def test_sampling_frequencies(tmpdir, sfreq):
     """Test different sampling frequencies."""
