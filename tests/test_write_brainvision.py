@@ -776,20 +776,24 @@ def test_commas_in_comment(tmp_path, description):
     assert_array_equal(raw.annotations.duration, [20 / sfreq])
 
 
-@pytest.mark.parametrize("newline", ["\n", "\r", "\r\n"])
-def test_newline_in_comment(tmp_path, newline):
-    """A comment must fit on one line of the marker file."""
-    event = dict(type="Comment", description=f"a{newline}b", onset=100)
+@pytest.mark.parametrize("description", ["a\nb", "a\rb", "a\r\nb", "a\n"])
+def test_newline_in_comment(tmp_path, description):
+    """Validate every comment before creating the output directory."""
+    folder_out = tmp_path / "recording"
+    comments = [
+        dict(type="Comment", description="first, valid", onset=0),
+        dict(type="Comment", description=description, onset=100),
+    ]
     with pytest.raises(ValueError, match="must not contain newlines"):
         write_brainvision(
             data=data,
             sfreq=sfreq,
             ch_names=ch_names,
             fname_base=fname,
-            folder_out=tmp_path,
-            events=[event],
+            folder_out=folder_out,
+            events=comments,
         )
-    assert not list(tmp_path.iterdir())
+    assert not folder_out.exists()
 
 
 def test_event_writing(tmpdir):
