@@ -95,7 +95,7 @@ def write_brainvision(
             - ``"description"`` : str | int
                 The description of the event. Must be a non-negative int when `type`
                 (see below) is either ``"Stimulus"`` or ``"Response"``, and may be a str
-                when `type` is ``"Comment"``.
+                without newlines when `type` is ``"Comment"``.
             - ``"type"`` : str
                 The type of the event, must be one of ``{"Stimulus", "Response",
                 "Comment"}`` (defaults to ``"Stimulus"``). Additional types like the
@@ -519,6 +519,8 @@ def _chk_events(events, ch_names, n_times):
                     " or int"
                 )
             event["description"] = str(event["description"])
+            if "\n" in event["description"] or "\r" in event["description"]:
+                raise ValueError("Comment descriptions must not contain newlines.")
 
         # `channels`
         # "all" becomes ch_names (list of all channel names), single str 'ch_name'
