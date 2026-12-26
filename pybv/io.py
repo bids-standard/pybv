@@ -95,7 +95,7 @@ def write_brainvision(
             - ``"description"`` : str | int
                 The description of the event. Must be a non-negative int when `type`
                 (see below) is either ``"Stimulus"`` or ``"Response"``, and may be a str
-                when `type` is ``"Comment"``.
+                without newlines when `type` is ``"Comment"``.
             - ``"type"`` : str
                 The type of the event, must be one of ``{"Stimulus", "Response",
                 "Comment"}`` (defaults to ``"Stimulus"``). Additional types like the
@@ -519,6 +519,8 @@ def _chk_events(events, ch_names, n_times):
                     " or int"
                 )
             event["description"] = str(event["description"])
+            if "\n" in event["description"] or "\r" in event["description"]:
+                raise ValueError("Comment descriptions must not contain newlines.")
 
         # `channels`
         # "all" becomes ch_names (list of all channel names), single str 'ch_name'
@@ -633,11 +635,12 @@ def _write_vmrk_file(vmrk_fname, eeg_fname, events, meas_date):
 
         iev = 1 if meas_date is None else 2
         for ev in events:
+            description = ev["description"].replace(",", r"\1")
             # Write event once for each channel that this event is relevant for
             # https://github.com/bids-standard/pybv/pull/77
             for ch in ev["channels"]:
                 print(
-                    f"Mk{iev}={ev['type']},{ev['description']},"
+                    f"Mk{iev}={ev['type']},{description},"
                     f"{ev['onset']},{ev['duration']},{ch}",
                     file=fout,
                 )

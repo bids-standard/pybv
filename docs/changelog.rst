@@ -7,6 +7,7 @@ Authors
 People who contributed to this software across releases (in **alphabetical order**):
 
 - `Adam Li`_
+- `Aidan Meier`_
 - `Aniket Pradhan`_
 - `Chris Holdgraf`_
 - `Clemens Brunner`_
@@ -32,6 +33,10 @@ Here we list a changelog of pybv.
 
 Current (unreleased)
 ====================
+
+Bug
+~~~
+- Escape commas in comment descriptions to preserve the text, onset, and duration, and raise a ``ValueError`` for descriptions containing newlines, by `Aidan Meier`_ (:gh:`152`)
 
 0.8.1 (2026-06-16)
 ==================

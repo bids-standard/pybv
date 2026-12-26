@@ -41,6 +41,9 @@ authors:
 - given-names: "Robert"
   family-names: "Oostenveld"
   orcid: "https://orcid.org/0000-0002-1974-1293"
+- given-names: "Aidan"
+  family-names: "Meier"
+  orcid: "https://orcid.org/0009-0008-2308-4821"
 type: software
 repository-code: "https://github.com/bids-standard/pybv"
 url: "https://pybv.readthedocs.io/"
