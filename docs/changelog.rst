@@ -33,6 +33,10 @@ Here we list a changelog of pybv.
 Current (unreleased)
 ====================
 
+Bug
+~~~
+- Keep existing files when :func:`pybv.write_brainvision` rejects the data during an overwrite, by `Aidan Meier`_ (:gh:`153`)
+
 0.8.1 (2026-06-16)
 ==================
 

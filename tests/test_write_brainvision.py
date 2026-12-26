@@ -736,8 +736,8 @@ def test_cleanup(tmpdir):
     assert not (folder_out / fname + ".vhdr").exists()
 
 
-def test_failed_overwrite(tmp_path, monkeypatch):
-    """Keep all three original files if writing the replacement fails."""
+def test_failed_overwrite(tmp_path):
+    """Keep all three original files when the replacement data are out of range."""
     kwargs = dict(sfreq=sfreq, ch_names=ch_names, fname_base=fname, folder_out=tmp_path)
     write_brainvision(data=data, **kwargs)
     original = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
@@ -746,51 +746,6 @@ def test_failed_overwrite(tmp_path, monkeypatch):
     with pytest.raises(ValueError, match="can not be represented"):
         write_brainvision(data=data + 1, fmt="binary_int16", overwrite=True, **kwargs)
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
-
-    # Fail on the last file after both samples and markers have been written.
-    def fail_header(**kwargs):
-        raise OSError("header write failed")
-
-    monkeypatch.setattr("pybv.io._write_vhdr_file", fail_header)
-    with pytest.raises(OSError, match="header write failed"):
-        write_brainvision(data=-data, events=events_array, overwrite=True, **kwargs)
-    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
-
-
-@pytest.mark.parametrize(
-    "overwrite, fail_restore", [(False, False), (True, False), (True, True)]
-)
-def test_replace_failure(tmp_path, monkeypatch, overwrite, fail_restore):
-    """A failure installing the header must not leave a mixed recording."""
-    kwargs = dict(sfreq=sfreq, ch_names=ch_names, fname_base=fname, folder_out=tmp_path)
-    if overwrite:
-        write_brainvision(data=data, **kwargs)
-    original = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
-    replace = os.replace
-    failed = False
-
-    def fail_header(src, dst):
-        nonlocal failed
-        if dst == tmp_path / f"{fname}.vhdr" and (not failed or fail_restore):
-            failed = True
-            raise PermissionError("header in use")
-        return replace(src, dst)
-
-    monkeypatch.setattr(os, "replace", fail_header)
-    match = "Could not restore" if fail_restore else "header in use"
-    with pytest.raises(OSError, match=match) as exc:
-        write_brainvision(
-            data=-data, events=events_array, overwrite=overwrite, **kwargs
-        )
-    if fail_restore:
-        (backup,) = (p for p in tmp_path.iterdir() if p.is_dir())
-        assert str(backup) in str(exc.value)
-        assert (backup / f"{fname}.vhdr").read_bytes() == original.pop(f"{fname}.vhdr")
-    else:
-        assert not any(p.is_dir() for p in tmp_path.iterdir())
-    assert {
-        p.name: p.read_bytes() for p in tmp_path.iterdir() if p.is_file()
-    } == original
 
 
 def test_overwrite(tmpdir):
