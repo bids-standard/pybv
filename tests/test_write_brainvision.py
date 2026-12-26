@@ -756,6 +756,18 @@ def test_cleanup(tmpdir):
     assert not (folder_out / fname + ".vhdr").exists()
 
 
+def test_failed_overwrite(tmp_path):
+    """Keep all three original files when the replacement data are out of range."""
+    kwargs = dict(sfreq=sfreq, ch_names=ch_names, fname_base=fname, folder_out=tmp_path)
+    write_brainvision(data=data, **kwargs)
+    original = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+    # Reject out-of-range samples before writing the EEG file.
+    with pytest.raises(ValueError, match="can not be represented"):
+        write_brainvision(data=data + 1, fmt="binary_int16", overwrite=True, **kwargs)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
+
+
 def test_overwrite(tmpdir):
     """Test overwriting behavior."""
     write_brainvision(

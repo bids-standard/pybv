@@ -5,7 +5,6 @@
 
 import copy
 import datetime
-import os
 import shutil
 import sys
 from pathlib import Path
@@ -180,6 +179,7 @@ def write_brainvision(
     ...     unit=["µV", "mV", "°C"]
     ... )
     >>> # remove the files
+    >>> import os
     >>> for ext in [".vhdr", ".vmrk", ".eeg"]:
     ...     os.remove("pybv_test_file" + ext)
 
@@ -315,7 +315,7 @@ def write_brainvision(
                 f"File already exists: {fname}.\nConsider setting overwrite=True."
             )
 
-    # write output files, but delete everything if we come across an error
+    # Only clean up a directory created by this call if the data are rejected.
     try:
         _write_bveeg_file(
             eeg_fname,
@@ -341,14 +341,7 @@ def write_brainvision(
         )
     except ValueError:
         if folder_out_created:
-            # if this is a new folder, remove everything
             shutil.rmtree(folder_out)
-        else:
-            # else, only remove the files we might have created
-            for fname in (eeg_fname, vmrk_fname, vhdr_fname):
-                if fname.exists():  # pragma: no cover
-                    os.remove(fname)
-
         raise
 
 
