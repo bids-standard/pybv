@@ -139,6 +139,10 @@ def test_bv_writer_events_array(tmpdir, events_errormsg):
             "events: at least one event has a duration that exceeds",
         ),
         (
+            [{"onset": 1, "description": 1, "duration": np.uint16(65535)}],
+            "events: at least one event has a duration that exceeds",
+        ),
+        (
             [{"onset": 1, "description": 2, "type": "bogus"}],
             "`type` must be one of",
         ),
@@ -194,6 +198,22 @@ def test_bv_writer_events_list_of_dict(tmpdir, events_errormsg):
             write_brainvision(**kwargs, events=ev)
     else:
         write_brainvision(**kwargs, events=ev)
+
+
+@pytest.mark.parametrize("dtype", [np.int16, np.uint16])
+def test_numpy_event_onset(tmp_path, dtype):
+    """Keep the last event when its one-based position exceeds the input dtype."""
+    last = np.iinfo(dtype).max
+    write_brainvision(
+        data=np.zeros((1, last + 1)),
+        sfreq=sfreq,
+        ch_names=["Fz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        events=[dict(onset=dtype(last), description=1)],
+    )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr")
+    assert_array_equal(raw.annotations.onset, [last / sfreq])
 
 
 def test_kw_only_args(tmpdir):

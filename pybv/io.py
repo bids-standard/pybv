@@ -468,6 +468,8 @@ def _chk_events(events, ch_names, n_times):
         for key in ["onset", "duration"]:
             if not isinstance(event[key], int | np.integer):
                 raise ValueError(f"events: `{key}` must be int")
+            # NumPy integers can overflow when adding the duration or 1 to the onset.
+            event[key] = int(event[key])
 
         if not (0 <= event["onset"] < n_times):
             raise ValueError(
