@@ -633,11 +633,12 @@ def _write_vmrk_file(vmrk_fname, eeg_fname, events, meas_date):
 
         iev = 1 if meas_date is None else 2
         for ev in events:
+            description = ev["description"].replace(",", r"\1")
             # Write event once for each channel that this event is relevant for
             # https://github.com/bids-standard/pybv/pull/77
             for ch in ev["channels"]:
                 print(
-                    f"Mk{iev}={ev['type']},{ev['description']},"
+                    f"Mk{iev}={ev['type']},{description},"
                     f"{ev['onset']},{ev['duration']},{ch}",
                     file=fout,
                 )

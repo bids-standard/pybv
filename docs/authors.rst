@@ -1,4 +1,5 @@
 .. _Adam Li: https://adam2392.github.io/
+.. _ajmeier2: https://github.com/ajmeier2
 .. _Aniket Pradhan: http://home.iiitd.edu.in/~aniket17133/
 .. _Chris Holdgraf: https://bids.berkeley.edu/people/chris-holdgraf
 .. _Clemens Brunner: https://cbrnr.github.io/
