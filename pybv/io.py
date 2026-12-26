@@ -8,7 +8,9 @@ import datetime
 import os
 import shutil
 import sys
+from contextlib import ExitStack, contextmanager, suppress
 from pathlib import Path
+from tempfile import TemporaryDirectory, mkdtemp
 from warnings import warn
 
 import numpy as np
@@ -71,6 +73,8 @@ def write_brainvision(
         exist.
     overwrite : bool
         Whether or not to overwrite existing files. Defaults to ``False``.
+        Replacement files are prepared in the output directory, so there must
+        be space for both recordings until the new files have been written.
     events : np.ndarray, shape (n_events, {2, 3}) | list of dict, len (n_events) | None
         Events to write in the marker file (*.vmrk*). Defaults to ``None`` (not writing
         any events).
@@ -303,20 +307,8 @@ def write_brainvision(
             'supply a str in the format: "YYYYMMDDhhmmssuuuuuu".'
         )
 
-    # create output file names/paths, checking if they already exist
-    folder_out_created = not folder_out.exists()
-    folder_out.mkdir(parents=True, exist_ok=True)
-    eeg_fname = folder_out / f"{fname_base}.eeg"
-    vmrk_fname = folder_out / f"{fname_base}.vmrk"
-    vhdr_fname = folder_out / f"{fname_base}.vhdr"
-    for fname in (eeg_fname, vmrk_fname, vhdr_fname):
-        if fname.exists() and not overwrite:
-            raise OSError(
-                f"File already exists: {fname}.\nConsider setting overwrite=True."
-            )
-
-    # write output files, but delete everything if we come across an error
-    try:
+    with _output_files(folder_out, fname_base, overwrite) as files:
+        eeg_fname, vmrk_fname, vhdr_fname = files
         _write_bveeg_file(
             eeg_fname,
             data,
@@ -339,17 +331,66 @@ def write_brainvision(
             resolution=resolution,
             units=units,
         )
-    except ValueError:
-        if folder_out_created:
-            # if this is a new folder, remove everything
-            shutil.rmtree(folder_out)
-        else:
-            # else, only remove the files we might have created
-            for fname in (eeg_fname, vmrk_fname, vhdr_fname):
-                if fname.exists():  # pragma: no cover
-                    os.remove(fname)
 
+
+@contextmanager
+def _output_files(folder_out, fname_base, overwrite):
+    """Prepare the full recording before replacing any existing files."""
+    targets = [folder_out / f"{fname_base}.{ext}" for ext in ("eeg", "vmrk", "vhdr")]
+    for target in targets:
+        if target.exists() and not overwrite:
+            raise OSError(
+                f"File already exists: {target}.\nConsider setting overwrite=True."
+            )
+
+    folder_out_created = not folder_out.exists()
+    folder_out.mkdir(parents=True, exist_ok=True)
+    try:
+        # Use the final names so the header and marker file reference the EEG file.
+        with TemporaryDirectory(dir=targets[0].parent) as tmpdir:
+            staged = [Path(tmpdir) / target.name for target in targets]
+            yield staged
+            _replace_files(staged, targets, overwrite)
+    except Exception:
+        if folder_out_created:
+            # Remove only an empty directory, without masking the original error.
+            with suppress(OSError):
+                folder_out.rmdir()
         raise
+
+
+def _replace_files(staged, targets, overwrite):
+    """Roll back earlier replacements if a later file cannot be installed."""
+    with ExitStack() as rollback:
+        if overwrite:
+            # Keep originals outside the staging directory in case restoration fails.
+            backup_dir = Path(mkdtemp(prefix="pybv-backup-", dir=targets[0].parent))
+            rollback.callback(_finish_rollback, backup_dir)
+
+        for source, target in zip(staged, targets):
+            if overwrite and target.is_file():
+                backup = backup_dir / target.name
+                shutil.copymode(target, source)
+                os.replace(target, backup)
+                rollback.callback(os.replace, backup, target)
+            else:
+                # Reserve new paths without clobbering a file created in the meantime.
+                target.touch(exist_ok=False)
+                rollback.callback(target.unlink, missing_ok=True)
+            os.replace(source, target)
+
+        rollback.pop_all()
+    if overwrite:
+        shutil.rmtree(backup_dir)
+
+
+def _finish_rollback(backup_dir):
+    """Leave any files we could not restore in place for manual recovery."""
+    if any(backup_dir.iterdir()):
+        raise OSError(
+            f"Could not restore all original files. Recover them from {backup_dir}"
+        )
+    backup_dir.rmdir()
 
 
 def _chk_events(events, ch_names, n_times):
