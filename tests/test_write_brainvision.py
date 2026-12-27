@@ -753,6 +753,42 @@ def test_write_multiple_units(tmpdir, unit):
     )
 
 
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("ch_names", ["Fz", "Cz\nref"]),
+        ("ref_ch_names", "left\rright"),
+        ("unit", ["µV", "µV\r\n"]),
+        ("fname_base", "rest\nrun"),
+    ],
+)
+def test_newline_in_header(tmp_path, field, value):
+    """Reject line breaks before writing any part of the recording."""
+    kwargs = dict(ch_names=["Fz", "Cz"], fname_base=fname, folder_out=tmp_path)
+    kwargs[field] = value
+    with pytest.raises(ValueError, match=f"{field} must not contain newlines"):
+        write_brainvision(data=data[:2], sfreq=sfreq, **kwargs)
+    assert not any(tmp_path.iterdir())
+
+
+def test_unit_whitespace(tmp_path):
+    """Scale padded voltage units consistently without editing the caller's list."""
+    units = ["µV ", "\tµV", "uV"]
+    with pytest.warns(UserWarning, match="Converting"):
+        write_brainvision(
+            data=data[:3],
+            sfreq=sfreq,
+            ch_names=ch_names[:3],
+            fname_base=fname,
+            folder_out=tmp_path,
+            unit=units,
+        )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr", preload=True)
+    assert_allclose(raw.get_data(), data[:3])
+    assert list(raw._orig_units.values()) == ["µV"] * 3
+    assert units == ["µV ", "\tµV", "uV"]
+
+
 def test_write_unsupported_units(tmpdir):
     """Test writing data with a list of possibly unsupported BV units."""
     unit = "V"  # supported test unit

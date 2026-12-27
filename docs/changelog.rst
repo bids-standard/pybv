@@ -39,6 +39,7 @@ Bug
 - Allow samples equal to the minimum or maximum representable value in both binary formats, by `Aidan Meier`_ (:gh:`157`)
 - Prevent integer overflow when checking event durations and writing marker positions from NumPy integers in event dictionaries, by `Aidan Meier`_ (:gh:`154`)
 - Escape commas in comment descriptions to preserve the text, onset, and duration, and raise a ``ValueError`` for descriptions containing newlines, by `Aidan Meier`_ (:gh:`152`)
+- Strip whitespace around units before scaling data and reject line breaks in header fields, by `Aidan Meier`_ (:gh:`158`)
 - Keep existing files when :func:`pybv.write_brainvision` rejects the data during an overwrite, by `Aidan Meier`_ (:gh:`153`)
 - Round scaled samples to the nearest integer in ``binary_int16`` exports to prevent losing a count to floating-point error, by `Aidan Meier`_ (:gh:`159`)
 - Reject NaNs when writing integer data and prevent NaNs from hiding out-of-range floating-point samples, by `Aidan Meier`_ (:gh:`155`)
