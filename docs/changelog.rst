@@ -31,8 +31,8 @@ Here we list a changelog of pybv.
    :local:
    :depth: 1
 
-Current (unreleased)
-====================
+0.9.0 (2026-12-27)
+==================
 
 API
 ~~~
