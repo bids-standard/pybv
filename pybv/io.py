@@ -161,6 +161,9 @@ def write_brainvision(
     specification itself does not limit event types, and future extensions of ``pybv``
     may permit additional or even arbitrary event types.
 
+    To silence all warnings raised by ``pybv``, for example about units other than µV,
+    use ``warnings.filterwarnings("ignore", module="pybv")``.
+
     References
     ----------
     .. [1] https://www.brainproducts.com/support-resources/brainvision-core-data-format-1-0/
