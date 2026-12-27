@@ -584,6 +584,27 @@ def test_format_resolution_unit(tmpdir, format, resolution, unit):  # noqa: A002
 
 
 @pytest.mark.parametrize(
+    "fmt, dtype, limits",
+    [
+        ("binary_int16", "<i2", np.iinfo(np.int16)),
+        ("binary_float32", "<f4", np.finfo(np.float32)),
+    ],
+)
+def test_format_limits(tmp_path, fmt, dtype, limits):
+    """Both endpoints of the storage range can be written exactly."""
+    samples = np.array([limits.min, 0, limits.max], dtype=float)
+    write_brainvision(
+        data=samples[np.newaxis] / 1e7,  # default resolution is 0.1 µV per count
+        sfreq=sfreq,
+        ch_names=["Fz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        fmt=fmt,
+    )
+    assert_array_equal(np.fromfile(tmp_path / f"{fname}.eeg", dtype=dtype), samples)
+
+
+@pytest.mark.parametrize(
     "fmt, sample",
     [
         ("binary_int16", 1e-6),

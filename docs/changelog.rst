@@ -36,6 +36,7 @@ Current (unreleased)
 
 Bug
 ~~~
+- Allow samples equal to the minimum or maximum representable value in both binary formats, by `Aidan Meier`_ (:gh:`157`)
 - Prevent integer overflow when checking event durations and writing marker positions from NumPy integers in event dictionaries, by `Aidan Meier`_ (:gh:`154`)
 - Escape commas in comment descriptions to preserve the text, onset, and duration, and raise a ``ValueError`` for descriptions containing newlines, by `Aidan Meier`_ (:gh:`152`)
 - Keep existing files when :func:`pybv.write_brainvision` rejects the data during an overwrite, by `Aidan Meier`_ (:gh:`153`)
