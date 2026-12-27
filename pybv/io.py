@@ -355,8 +355,8 @@ def _chk_events(events, ch_names, n_times):
     ``events[i]["channels"]`` into a list of 1-based channel name indices, where ``0``
     equals ``"all"``. Event descriptions for ``"Stimulus"`` and ``"Response"`` will be
     reformatted to a str of the format ``"S{:>n}"`` (or with a leading ``"R"`` for
-    ``"Response"``), where ``n`` is determined by the description with the most digits
-    (minimum 3). For each ith event, the onset (``events[i]["onset"]``) will be
+    ``"Response"``), where ``n`` is determined by the largest stimulus or response code
+    (minimum width 3). For each ith event, the onset (``events[i]["onset"]``) will be
     incremented by 1 to comply with the 1-based indexing used in BrainVision marker
     files (*.vmrk*).
 
@@ -436,9 +436,10 @@ def _chk_events(events, ch_names, n_times):
     max_event_descr = max(
         [1]
         + [
-            ev.get("description", "n/a")
+            ev["description"]
             for ev in events_out
-            if isinstance(ev.get("description", "n/a"), int)
+            if ev.get("type", event_defaults["type"]) in ("Stimulus", "Response")
+            and isinstance(ev.get("description"), int)
         ]
     )
     twidth = max(3, int(np.ceil(np.log10(max_event_descr))))
