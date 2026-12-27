@@ -796,6 +796,11 @@ def _write_bveeg_file(eeg_fname, data, orientation, format, resolution, units): 
     scaling_factor = np.atleast_2d(1 / resolution).T
     data = _scale_data_to_unit(data, units, extra_scale=scaling_factor)
 
+    if dtype == np.int16:
+        # Scaling can put a sample just off an integer (e.g., 2.1 µV at 0.1 µV). Round
+        # before the range check, or full-scale samples can appear out of range.
+        np.rint(data, out=data)
+
     # convert the data to required format
     if not _check_data_in_range(data, dtype):
         mod = " ('{resolution}')"
@@ -809,9 +814,6 @@ def _write_bveeg_file(eeg_fname, data, orientation, format, resolution, units): 
         if format == "binary_int16":
             msg += "\nPlease consider writing using 'binary_float32' format."
         raise ValueError(msg)
-    if dtype == np.int16:
-        # Scaling can put a sample just below an integer (e.g., 2.1 µV at 0.1 µV).
-        np.rint(data, out=data)
     data = data.astype(dtype=dtype)
 
     # we always write data as little-endian without BOM

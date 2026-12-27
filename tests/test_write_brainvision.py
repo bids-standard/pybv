@@ -589,7 +589,7 @@ def test_format_resolution_unit(tmpdir, format, resolution, unit):  # noqa: A002
     ],
 )
 def test_format_limits(tmp_path, fmt, dtype, limits):
-    """Accept both endpoints and reject the nearest values outside the range."""
+    """Accept both endpoints and reject values just outside the range."""
     samples = np.array([limits.min, limits.max], dtype=float)
     kwargs = dict(
         sfreq=sfreq,
@@ -599,9 +599,13 @@ def test_format_limits(tmp_path, fmt, dtype, limits):
         fmt=fmt,
         resolution=1e6,  # unit scale avoids rounding back to the endpoints
     )
-    for outside in np.nextafter(samples, [-np.inf, np.inf]):
+    if fmt == "binary_int16":
+        outside = samples + [-1, 1]  # anything closer can round to an endpoint
+    else:
+        outside = np.nextafter(samples, [-np.inf, np.inf])
+    for sample in outside:
         with pytest.raises(ValueError, match="can not be represented"):
-            write_brainvision(data=np.array([[outside]]), **kwargs)
+            write_brainvision(data=np.array([[sample]]), **kwargs)
 
     write_brainvision(data=samples[np.newaxis], **kwargs)
     assert_array_equal(np.fromfile(tmp_path / f"{fname}.eeg", dtype=dtype), samples)
@@ -648,6 +652,8 @@ def test_float32_nan_roundtrip(tmp_path, sample):
         (np.array([2.1e-6, -2.1e-6]), 0.1, [21, -21]),
         (np.array([1e-6, -1e-6], dtype=np.float32), 1.0, [1, -1]),
         (np.array([-2.5e-6, -1.5e-6, 0.5e-6, 1.5e-6, 2.5e-6]), 1.0, [-2, -2, 0, 2, 2]),
+        # full-scale samples land just outside the int16 range before rounding
+        (np.array([-32768, 32767]) * 0.11 / 1e6, 0.11, [-32768, 32767]),
     ],
 )
 def test_int16_rounding(tmp_path, data, resolution, expected):
