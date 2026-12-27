@@ -582,6 +582,32 @@ def test_format_resolution_unit(tmpdir, format, resolution, unit):  # noqa: A002
 
 
 @pytest.mark.parametrize(
+    "fmt, dtype, limits",
+    [
+        ("binary_int16", "<i2", np.iinfo(np.int16)),
+        ("binary_float32", "<f4", np.finfo(np.float32)),
+    ],
+)
+def test_format_limits(tmp_path, fmt, dtype, limits):
+    """Accept both endpoints and reject the nearest values outside the range."""
+    samples = np.array([limits.min, limits.max], dtype=float)
+    kwargs = dict(
+        sfreq=sfreq,
+        ch_names=["Fz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        fmt=fmt,
+        resolution=1e6,  # unit scale avoids rounding back to the endpoints
+    )
+    for outside in np.nextafter(samples, [-np.inf, np.inf]):
+        with pytest.raises(ValueError, match="can not be represented"):
+            write_brainvision(data=np.array([[outside]]), **kwargs)
+
+    write_brainvision(data=samples[np.newaxis], **kwargs)
+    assert_array_equal(np.fromfile(tmp_path / f"{fname}.eeg", dtype=dtype), samples)
+
+
+@pytest.mark.parametrize(
     "fmt, sample",
     [
         ("binary_int16", 1e-6),

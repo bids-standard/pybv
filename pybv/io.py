@@ -779,7 +779,7 @@ def _check_data_in_range(data, dtype):
         if np.isnan(data_min):  # int16 cannot represent NaNs
             return False
         data_max = data.max()
-    if data_min <= fun(dtype).min or data_max >= fun(dtype).max:
+    if data_min < fun(dtype).min or data_max > fun(dtype).max:
         return False
     return True
 
