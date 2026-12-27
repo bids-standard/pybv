@@ -34,6 +34,10 @@ Here we list a changelog of pybv.
 Current (unreleased)
 ====================
 
+API
+~~~
+- Convert timezone-aware ``meas_date`` values to UTC before writing the marker file, by `Aidan Meier`_ (:gh:`161`)
+
 Bug
 ~~~
 - Allow samples equal to the minimum or maximum representable value in both binary formats, by `Aidan Meier`_ (:gh:`157`)
