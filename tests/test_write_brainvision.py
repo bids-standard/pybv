@@ -944,6 +944,30 @@ def test_invalid_recording_scales(tmp_path, key, value):
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
 
 
+@pytest.mark.parametrize(
+    "fmt, dtype, resolution",
+    [
+        ("binary_int16", "<i2", np.array([0.1, 0.25], dtype=np.float16)),
+        ("binary_float32", "<f4", np.array([0.12, 0.25], dtype=np.float32)),
+    ],
+)
+def test_resolution_precision(tmp_path, fmt, dtype, resolution):
+    """Preserve whole steps when the resolution has a low-precision reciprocal."""
+    counts = np.array([[3, 8192, -32768, 32767], [1, -1, 0, 2]])
+    samples = counts * resolution.astype(float)[:, np.newaxis] / 1e6
+    write_brainvision(
+        data=samples,
+        sfreq=sfreq,
+        ch_names=["Fz", "Cz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        fmt=fmt,
+        resolution=resolution,
+    )
+    stored = np.fromfile(tmp_path / f"{fname}.eeg", dtype=dtype)
+    assert_array_equal(stored, counts.T.ravel())
+
+
 def test_small_resolution(tmp_path):
     """A valid resolution can have a reciprocal too large for float16."""
     samples = np.array([[1e-6, -2e-6], [0.0, 0.0]])
