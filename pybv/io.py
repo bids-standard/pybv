@@ -151,8 +151,10 @@ def write_brainvision(
         ``(x, y, z)`` in **meters**. Positions must be in the CapTrak coordinate system:
         the x-axis points from the left to the right preauricular point, the y-axis
         points through the nasion, and the z-axis points upwards. ``pybv`` does not
-        transform positions from other coordinate systems. Channels that are not in
-        `coordinates` are marked as having no known position. The keys ``"LPA"``,
+        transform positions from other coordinate systems. Idealized positions on a
+        sphere are also possible: if all positions have a distance of 1 from the origin,
+        they are written with the radius 1, as the format defines it. Channels that are
+        not in `coordinates` are marked as having no known position. The keys ``"LPA"``,
         ``"RPA"``, and ``"Nasion"`` are the left and right preauricular points and the
         nasion. They are written as comments, because the format only has entries for
         channels. Defaults to ``None`` (not writing any positions).
@@ -624,8 +626,9 @@ def _chk_events(events, ch_names, n_times):
 def _chk_coordinates(coordinates, ch_names):
     """Convert each position from (x, y, z) in meters to (radius, theta, phi).
 
-    The radius is in mm and the angles are in degrees. As in the specification, theta is
-    negative in the left hemisphere, and phi is between -90 and 90.
+    The radius is in mm, or 1 for all positions if they are on a unit sphere. The angles
+    are in degrees. As in the specification, theta is negative in the left hemisphere,
+    and phi is between -90 and 90.
     """
     if coordinates is None:
         return None
@@ -639,25 +642,39 @@ def _chk_coordinates(coordinates, ch_names):
             f"coordinates: found channels that are not in the data: {sorted(unknown)}"
         )
 
-    spherical = {}
+    radii = {}
     for ch, pos in positions.items():
         if pos.shape != (3,) or not np.issubdtype(pos.dtype, np.number):
             raise ValueError(f"coordinates: the position of {ch} must be (x, y, z).")
-        radius = np.linalg.norm(pos)
+        radii[ch] = np.linalg.norm(pos)
+        # The tolerance allows for coordinates that were rounded to a few decimals.
+        if np.isclose(radii[ch], 1, rtol=0, atol=1e-3):
+            continue
         # The origin is reserved for unknown positions. This also rejects NaN.
-        if not 0 < radius < 1:
+        if not 0 < radii[ch] < 0.5:
             raise ValueError(
                 f"coordinates: the position of {ch} must be finite, in meters, and "
-                "less than 1 m from the origin, but not at the origin."
+                "less than 0.5 m from the origin, but not at the origin. Idealized "
+                "positions on a sphere must have a distance of 1 from the origin."
             )
-        x, y, z = pos
+
+    is_idealized = [radius > 0.5 for radius in radii.values()]
+    if any(is_idealized) and not all(is_idealized):
+        raise ValueError(
+            "coordinates: either all or none of the positions can have a distance of 1 "
+            "from the origin."
+        )
+
+    spherical = {}
+    for ch, (x, y, z) in positions.items():
+        radius_mm = 1 if any(is_idealized) else radii[ch] * 1e3
         theta = np.degrees(np.arctan2(np.hypot(x, y), z))
         phi = np.degrees(np.arctan2(y, x))
         if x < 0:
             theta = -theta
             phi = np.degrees(np.arctan(y / x))
         # Adding 0 turns -0 into 0.
-        spherical[ch] = np.round([radius * 1e3, theta, phi], 4) + 0.0
+        spherical[ch] = np.round([radius_mm, theta, phi], 4) + 0.0
     return spherical
 
 
