@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 from importlib.metadata import version
 
 import mne
+import neo
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose, assert_array_equal
@@ -944,6 +945,30 @@ def test_invalid_recording_scales(tmp_path, key, value):
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
 
 
+@pytest.mark.parametrize(
+    "fmt, dtype, resolution",
+    [
+        ("binary_int16", "<i2", np.array([0.1, 0.25], dtype=np.float16)),
+        ("binary_float32", "<f4", np.array([0.12, 0.25], dtype=np.float32)),
+    ],
+)
+def test_resolution_precision(tmp_path, fmt, dtype, resolution):
+    """Preserve whole steps when the resolution has a low-precision reciprocal."""
+    counts = np.array([[3, 8192, -32768, 32767], [1, -1, 0, 2]])
+    samples = counts * resolution.astype(float)[:, np.newaxis] / 1e6
+    write_brainvision(
+        data=samples,
+        sfreq=sfreq,
+        ch_names=["Fz", "Cz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        fmt=fmt,
+        resolution=resolution,
+    )
+    stored = np.fromfile(tmp_path / f"{fname}.eeg", dtype=dtype)
+    assert_array_equal(stored, counts.T.ravel())
+
+
 def test_small_resolution(tmp_path):
     """A valid resolution can have a reciprocal too large for float16."""
     samples = np.array([[1e-6, -2e-6], [0.0, 0.0]])
@@ -1087,6 +1112,37 @@ def test_event_writing(tmpdir):
     _events, _event_id = mne.events_from_annotations(raw)
     for _d in descr:
         assert _d in _event_id
+
+
+# Neo ignores the resolution of float files, so only 1 can be read back correctly:
+# https://github.com/NeuralEnsemble/python-neo/issues/2003
+@pytest.mark.parametrize(
+    "fmt, resolution, atol",
+    [("binary_float32", 1, 1e-11), ("binary_int16", 0.1, 5.1e-8)],
+)
+def test_read_with_neo(tmp_path, fmt, resolution, atol):
+    """Test that a reader that is independent of MNE-Python gets the same recording."""
+    write_brainvision(
+        data=data,
+        sfreq=sfreq,
+        ch_names=ch_names,
+        fname_base=fname,
+        folder_out=tmp_path,
+        events=events_array,
+        resolution=resolution,
+        fmt=fmt,
+    )
+    segment = neo.io.BrainVisionIO(tmp_path / f"{fname}.vhdr").read_segment()
+
+    (signal,) = segment.analogsignals
+    assert_array_equal(signal.array_annotations["channel_names"], ch_names)
+    assert signal.sampling_rate.rescale("Hz").item() == sfreq
+    assert_allclose(signal.rescale("V").magnitude.T, data, rtol=0, atol=atol)
+
+    (markers,) = segment.events
+    assert_array_equal(markers.labels, ["S  1", "S  1", "S  2", "S  2"])
+    # Released versions of Neo place all markers one sample late.
+    assert_allclose(np.diff(markers.times.rescale("s").magnitude), 1)
 
 
 def test_coordinates_in_header(tmp_path):

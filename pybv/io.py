@@ -177,6 +177,9 @@ def write_brainvision(
     specification itself does not limit event types, and future extensions of ``pybv``
     may permit additional or even arbitrary event types.
 
+    To silence all warnings raised by ``pybv``, for example about units other than µV,
+    use ``warnings.filterwarnings("ignore", module="pybv")``.
+
     References
     ----------
     .. [1] https://www.brainproducts.com/support-resources/brainvision-core-data-format-1-0/
@@ -919,12 +922,10 @@ def _write_bveeg_file(eeg_fname, data, orientation, format, resolution, units): 
     # convert the data to the desired unit and scale by the (inverted) resolution in a
     # single multiplication; both factors are per-channel, so folding them avoids
     # allocating a second full-size copy of the data array
-    # Retry only overflowing reciprocals at higher precision (e.g., float16).
+    # A finite float16 or float32 reciprocal can already lose sample counts.
+    # Use at least the precision of the resolution written to the header.
     with np.errstate(over="ignore"):
-        inverse = 1 / resolution
-        overflow = np.isinf(inverse)
-        if overflow.any():
-            inverse = np.where(overflow, 1 / np.asarray(resolution, float), inverse)
+        inverse = np.reciprocal(resolution, dtype=np.result_type(resolution, float))
     scaling_factor = np.atleast_2d(inverse).T
     data = _scale_data_to_unit(data, units, extra_scale=scaling_factor)
 
