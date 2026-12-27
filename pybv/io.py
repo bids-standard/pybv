@@ -118,7 +118,7 @@ def write_brainvision(
                   using this feature yet.
 
     resolution : float | np.ndarray, shape (n_channels,)
-        The resolution in `unit` must be real, finite, and positive. If float,
+        Positive, finite resolution in `unit` in which the data are stored. If float,
         the same resolution is applied to all channels. If array with `n_channels`
         elements, each channel is scaled with its own corresponding resolution from the
         array. Note that `resolution` is applied on top of the default resolution that a
