@@ -1100,17 +1100,37 @@ def test_coordinates_in_header(tmp_path):
         "left front": (-0.05, 0.05, 0),
         "below": (0.03, 0, -0.03),
     }
+    landmarks = {"LPA": (-0.07, 0, 0), "RPA": (0.07, 0, 0), "Nasion": (0, 0.09, 0)}
     write_brainvision(
         data=np.zeros((8, 10)),
         sfreq=sfreq,
         ch_names=["unknown", *positions],
         fname_base=fname,
         folder_out=tmp_path,
-        coordinates=positions,
+        coordinates=positions | landmarks,
     )
     header = (tmp_path / f"{fname}.vhdr").read_text(encoding="utf-8")
     section = header.split("[Coordinates]\n")[1].split("\n\n[Comment]")[0]
-    assert [line for line in section.splitlines() if not line.startswith(";")] == [
+    lines = section.splitlines()
+    assert lines[:9] == [
+        "; Each entry: Ch<Channel number>=<Radius>,<Theta>,<Phi>",
+        "; Radius defined in millimeters (mm).",
+        "; Radius of 0 signifies invalid position for a given electrode.",
+        "; If all coordinates are on an (idealized) spherical head model, Radius will "
+        "be 1 for all entries.",
+        '; The coordinate system is "Captrak", see definition of axes below.',
+        "; The X-axis goes from the left preauricular point towards (through) the "
+        "right preauricular point.",
+        "; The Y-axis goes orthogonally to the X-axis and towards (through) the "
+        "nasion.",
+        "; The Z-axis goes orthogonally to the X-Y-plane upwards.",
+        "; Below are the coordinates for left and right preauricular points, and the "
+        "nasion.",
+    ]
+    assert lines[9:] == [
+        "; LPA=70,-90,0",
+        "; RPA=70,90,0",
+        "; Nasion=90,90,90",
         "Ch1=0,0,0",
         "Ch2=80,-90,0",
         "Ch3=80,90,0",
@@ -1135,6 +1155,7 @@ def test_coordinates_roundtrip(tmp_path):
         coordinates=dict(zip(ch_names, positions)),
     )
     raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr")
+    assert "LPA" not in (tmp_path / f"{fname}.vhdr").read_text(encoding="utf-8")
     ch_pos = raw.get_montage().get_positions()["ch_pos"]
     assert_allclose([ch_pos[ch] for ch in ch_names], positions, rtol=0, atol=1e-6)
 
