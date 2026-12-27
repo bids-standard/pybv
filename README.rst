@@ -187,6 +187,11 @@ Please let us know if you know of additional packages that should be listed here
 | `MNE-Python <https://mne.tools>`_                                           | Python               | Read (writing via ``pybv``)                                                                                                                                 |
 +-----------------------------------------------------------------------------+----------------------+-------------------------------------------------------------------------------------------------------------------------------------------------------------+
 
+To read files in the newer
+`BrainVision Recording Format <https://www.brainproducts.com/download/bvrf-reference-specification/>`_
+(BVRF; ``.bvrh``, ``.bvrd``, ``.bvrm``), see `PyBVRF <https://github.com/cbrnr/pybvrf>`_.
+``pybv`` does not support that format.
+
 Acknowledgements
 ================
 
