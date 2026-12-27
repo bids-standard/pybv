@@ -6,7 +6,7 @@
 import itertools
 import os
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from importlib.metadata import version
 
 import mne
@@ -517,6 +517,26 @@ def test_write_read_cycle(tmpdir, meas_date, ref_ch_names):
     assert raw_written.info["meas_date"] == datetime(
         2000, 1, 1, 12, 0, 0, 0, tzinfo=timezone.utc
     )
+
+
+@pytest.mark.parametrize(
+    "offset", [timedelta(hours=-6), timedelta(hours=5, minutes=30)]
+)
+def test_aware_meas_date(tmp_path, offset):
+    """A recording and its annotations should keep their absolute start time."""
+    start = datetime(2024, 3, 1, 1, 30, 0, 123456, tzinfo=timezone(offset))
+    write_brainvision(
+        data=np.zeros((1, 10)),
+        sfreq=sfreq,
+        ch_names=["Cz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        meas_date=start,
+        events=np.array([[1, 7]]),
+    )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr")
+    assert raw.info["meas_date"] == start
+    assert raw.annotations.orig_time == start
 
 
 resolutions = np.logspace(0, -9, 10)

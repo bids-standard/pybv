@@ -34,6 +34,10 @@ Here we list a changelog of pybv.
 Current (unreleased)
 ====================
 
+API
+~~~
+- Convert timezone-aware ``meas_date`` values to UTC before writing the marker file, by `Aidan Meier`_ (:gh:`161`)
+
 Bug
 ~~~
 - Prevent integer overflow when checking event durations and writing marker positions from NumPy integers in event dictionaries, by `Aidan Meier`_ (:gh:`154`)

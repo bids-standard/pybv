@@ -139,11 +139,12 @@ def write_brainvision(
         ``"binary_float32"`` (default) and ``"binary_int16"``. Use ``"binary_float32"``
         to preserve NaNs. Writing NaNs with ``"binary_int16"`` raises a ``ValueError``.
     meas_date : datetime.datetime | str | None
-        The measurement date specified as a :class:`datetime.datetime` object.
-        Alternatively, can be a string in the format "YYYYMMDDhhmmssuuuuuu" ("u" stands
-        for microseconds). Note that setting a measurement date implies that one
-        additional event is created in the *.vmrk* file. To prevent this, set this
-        parameter to ``None`` (default).
+        The measurement date as a :class:`datetime.datetime` object or a string in
+        the format "YYYYMMDDhhmmssuuuuuu" ("u" stands for microseconds).
+        Timezone-aware datetimes are converted to UTC because the marker file
+        cannot store a UTC offset. Naive datetimes and strings are written as
+        supplied. Setting a measurement date adds a "New Segment" marker to the
+        *.vmrk* file. Pass ``None`` (default) to omit it.
 
     Notes
     -----
@@ -295,6 +296,8 @@ def write_brainvision(
             f'type "{type(meas_date)}"'
         )
     elif isinstance(meas_date, datetime.datetime):
+        if meas_date.utcoffset() is not None:
+            meas_date = meas_date.astimezone(datetime.timezone.utc)
         meas_date = meas_date.strftime("%Y%m%d%H%M%S%f")
     elif meas_date is None:
         pass
