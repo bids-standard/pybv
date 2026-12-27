@@ -856,6 +856,54 @@ def test_failed_overwrite(tmp_path):
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
 
 
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("sfreq", 0),
+        ("sfreq", -1),
+        ("sfreq", np.nan),
+        ("sfreq", np.inf),
+        ("sfreq", 1e-307),  # sampling interval overflows
+        ("resolution", np.nan),
+        ("resolution", np.inf),
+        ("resolution", np.array([0.1, np.nan])),
+        ("resolution", np.array([0.1, 1e-303])),  # unit conversion overflows
+        ("resolution", np.array([0.1, 1e-310])),  # reciprocal overflows
+        ("resolution", 1 + 1j),
+    ],
+)
+def test_invalid_recording_scales(tmp_path, key, value):
+    """Reject invalid timing and scaling before replacing any recording files."""
+    kwargs = dict(
+        sfreq=sfreq, ch_names=ch_names[:2], fname_base=fname, folder_out=tmp_path
+    )
+    samples = data[:2].copy()
+    samples[1] = 0  # An infinite scale would turn a zero reference into NaNs.
+    write_brainvision(data=samples, events=events_array, **kwargs)
+    original = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+    kwargs[key] = value
+    with pytest.raises(ValueError, match=f"(?i){key}"):
+        write_brainvision(data=-samples, overwrite=True, **kwargs)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
+
+
+def test_small_resolution(tmp_path):
+    """A valid resolution can have a reciprocal too large for float16."""
+    samples = np.array([[1e-6, -2e-6], [0.0, 0.0]])
+    write_brainvision(
+        data=samples,
+        sfreq=sfreq,
+        ch_names=["Fz", "Ref"],
+        ref_ch_names="Ref",
+        fname_base=fname,
+        folder_out=tmp_path,
+        resolution=np.array([1e-6, 1e-6], dtype=np.float16),
+    )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr", preload=True)
+    assert_allclose(raw.get_data(), samples)
+
+
 def test_overwrite(tmpdir):
     """Test overwriting behavior."""
     write_brainvision(

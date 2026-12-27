@@ -49,7 +49,8 @@ def write_brainvision(
         scaled as specified by `unit`. Non-voltage channels (as specified by `unit`) are
         never scaled (e.g., `"°C"`).
     sfreq : int | float
-        The sampling frequency of the data in Hz.
+        The sampling frequency of the data in Hz. It must yield a finite, positive
+        sampling interval in microseconds.
     ch_names : list of {str | int}, len (n_channels)
         The names of the channels. Integer channel names are converted to string.
     ref_ch_names : str | list of str, len (n_channels) | None
@@ -117,7 +118,7 @@ def write_brainvision(
                   using this feature yet.
 
     resolution : float | np.ndarray, shape (n_channels,)
-        The resolution in `unit` in which you'd like the data to be stored. If float,
+        Positive, finite resolution in `unit` in which the data are stored. If float,
         the same resolution is applied to all channels. If array with `n_channels`
         elements, each channel is scaled with its own corresponding resolution from the
         array. In ``"binary_int16"`` format, scaled samples are rounded to the nearest
@@ -246,6 +247,8 @@ def write_brainvision(
     if not isinstance(sfreq, int | float):
         raise ValueError("sfreq must be one of (float | int)")
     sfreq = float(sfreq)
+    if sfreq <= 0 or not np.isfinite(sfreq) or not np.isfinite(1e6 / sfreq):
+        raise ValueError("sfreq must yield a finite, positive sampling interval.")
 
     resolution = np.atleast_1d(resolution)
     if not np.issubdtype(resolution.dtype, np.number):
@@ -253,6 +256,9 @@ def write_brainvision(
 
     if resolution.shape != (1,) and resolution.shape != (nchan,):
         raise ValueError("Resolution should be one or n_channels floats")
+
+    if not np.isrealobj(resolution) or not np.isfinite(resolution).all():
+        raise ValueError("Resolution must contain only finite real values.")
 
     if np.any(resolution <= 0):
         raise ValueError("Resolution should be > 0")
@@ -684,7 +690,10 @@ def _scale_data_to_unit(data, units, extra_scale=None):
     # fold an optional extra per-channel factor (e.g. the resolution scaling) into the
     # tiny (n_channels, 1) scales vector so the large data array is scaled only once
     if extra_scale is not None:
-        scales = scales * extra_scale
+        with np.errstate(over="ignore"):
+            scales = scales * extra_scale
+        if not np.isfinite(scales).all():
+            raise ValueError("Resolution is too small for the requested units.")
     return data * scales
 
 
@@ -793,7 +802,13 @@ def _write_bveeg_file(eeg_fname, data, orientation, format, resolution, units): 
     # convert the data to the desired unit and scale by the (inverted) resolution in a
     # single multiplication; both factors are per-channel, so folding them avoids
     # allocating a second full-size copy of the data array
-    scaling_factor = np.atleast_2d(1 / resolution).T
+    # Retry only overflowing reciprocals at higher precision (e.g., float16).
+    with np.errstate(over="ignore"):
+        inverse = 1 / resolution
+        overflow = np.isinf(inverse)
+        if overflow.any():
+            inverse = np.where(overflow, 1 / np.asarray(resolution, float), inverse)
+    scaling_factor = np.atleast_2d(inverse).T
     data = _scale_data_to_unit(data, units, extra_scale=scaling_factor)
 
     if dtype == np.int16:
