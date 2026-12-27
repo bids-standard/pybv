@@ -1000,6 +1000,31 @@ def test_newline_in_comment(tmp_path, description):
     assert not folder_out.exists()
 
 
+@pytest.mark.parametrize("description", [1234, 10**20])
+def test_integer_comment_preserves_trigger_codes(tmp_path, description):
+    """An integer comment must not change how MNE reads unrelated triggers."""
+    write_brainvision(
+        data=np.zeros((1, 10)),
+        sfreq=sfreq,
+        ch_names=["Cz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        events=[
+            dict(onset=1, description=7),
+            dict(onset=2, type="Response", description=23),
+            dict(onset=3, type="Comment", description=description),
+        ],
+    )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr")
+    assert_array_equal(
+        raw.annotations.description,
+        ["Stimulus/S  7", "Response/R 23", f"Comment/{description}"],
+    )
+    triggers, _ = mne.events_from_annotations(raw)
+    # MNE adds 1000 to BrainVision response codes.
+    assert_array_equal(triggers[:2, 2], [7, 1023])
+
+
 def test_event_writing(tmpdir):
     """Test writing some advanced event specifications."""
     kwargs = dict(
