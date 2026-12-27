@@ -1,0 +1,70 @@
+name: MATLAB readers
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.number }}-${{ github.event.ref }}
+  cancel-in-progress: true
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ "pybv/**", "tests/matlab/**", ".github/workflows/matlab_readers.yml" ]
+  pull_request:
+    branches: [ main ]
+    paths: [ "pybv/**", "tests/matlab/**", ".github/workflows/matlab_readers.yml" ]
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    name: EEGLAB and FieldTrip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: actions/checkout@v7
+        with:
+          repository: sccn/eeglab
+          ref: 2026.0.0
+          path: readers/eeglab
+          sparse-checkout: functions
+
+      # EEGLAB's plugin for BrainVision files
+      - uses: actions/checkout@v7
+        with:
+          repository: sccn/bva-io
+          ref: v1.78
+          path: readers/bva-io
+
+      - uses: actions/checkout@v7
+        with:
+          repository: fieldtrip/fieldtrip
+          ref: "20261124"
+          path: readers/fieldtrip
+          sparse-checkout: |
+            fileio
+            utilities
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Write recordings
+        run: |
+          python -m pip install .
+          python tests/matlab/write_recording.py
+
+      - uses: matlab-actions/setup-matlab@v3
+
+      - name: Read recordings
+        uses: matlab-actions/run-command@v3
+        with:
+          command: |
+            addpath('readers/eeglab/functions/adminfunc', 'readers/eeglab/functions/guifunc')
+            addpath('readers/eeglab/functions/popfunc', 'readers/eeglab/functions/sigprocfunc')
+            addpath('readers/bva-io', 'readers/fieldtrip/fileio', 'readers/fieldtrip/utilities')
+            addpath('tests/matlab')
+            read_recording
