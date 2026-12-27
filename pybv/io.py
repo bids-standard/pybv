@@ -694,7 +694,10 @@ def _scale_data_to_unit(data, units, extra_scale=None):
     # fold an optional extra per-channel factor (e.g. the resolution scaling) into the
     # tiny (n_channels, 1) scales vector so the large data array is scaled only once
     if extra_scale is not None:
-        scales = scales * extra_scale
+        with np.errstate(over="ignore"):
+            scales = scales * extra_scale
+        if not np.isfinite(scales).all():
+            raise ValueError("Resolution is too small for the requested units.")
     return data * scales
 
 
@@ -803,7 +806,13 @@ def _write_bveeg_file(eeg_fname, data, orientation, format, resolution, units): 
     # convert the data to the desired unit and scale by the (inverted) resolution in a
     # single multiplication; both factors are per-channel, so folding them avoids
     # allocating a second full-size copy of the data array
-    scaling_factor = np.atleast_2d(1 / resolution).T
+    # Retry only overflowing reciprocals at higher precision (e.g., float16).
+    with np.errstate(over="ignore"):
+        inverse = 1 / resolution
+        overflow = np.isinf(inverse)
+        if overflow.any():
+            inverse = np.where(overflow, 1 / np.asarray(resolution, float), inverse)
+    scaling_factor = np.atleast_2d(inverse).T
     data = _scale_data_to_unit(data, units, extra_scale=scaling_factor)
 
     # convert the data to required format
