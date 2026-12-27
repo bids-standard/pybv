@@ -120,14 +120,10 @@ def write_brainvision(
         The resolution in `unit` in which you'd like the data to be stored. If float,
         the same resolution is applied to all channels. If array with `n_channels`
         elements, each channel is scaled with its own corresponding resolution from the
-        array. Note that `resolution` is applied on top of the default resolution that a
-        data format (see `fmt`) has. For example, the ``"binary_int16"`` format by
-        design has no floating point support, but when scaling the data in µV for
-        ``0.1`` resolution (default), accurate writing for all values ≥ 0.1 µV is
-        guaranteed. In contrast, the ``"binary_float32"`` format by design alread
-        supports floating points up to 1e-6 resolution, and writing data in µV with 0.1
-        resolution will thus guarantee accurate writing for all values ≥ 1e-7 µV
-        (``1e-6 * 0.1``).
+        array. In ``"binary_int16"`` format, scaled samples are rounded to the nearest
+        integer, with ties rounded to the nearest even integer. For example, at the
+        default resolution of 0.1 µV, a sample of 2.1 µV is stored as 21. In
+        ``"binary_float32"`` format, scaled samples are stored as 32-bit floats.
     unit : str | list of str
         The unit of the exported data. This can be one of ``"V"``, ``"mV"``, ``"µV"``
         (or equivalently ``"uV"``), or ``"nV"``, which will scale the data accordingly.
@@ -813,6 +809,9 @@ def _write_bveeg_file(eeg_fname, data, orientation, format, resolution, units): 
         if format == "binary_int16":
             msg += "\nPlease consider writing using 'binary_float32' format."
         raise ValueError(msg)
+    if dtype == np.int16:
+        # Scaling can put a sample just below an integer (e.g., 2.1 µV at 0.1 µV).
+        np.rint(data, out=data)
     data = data.astype(dtype=dtype)
 
     # we always write data as little-endian without BOM
