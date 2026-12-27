@@ -803,6 +803,34 @@ def test_failed_overwrite(tmp_path):
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
 
 
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("sfreq", 0),
+        ("sfreq", -1),
+        ("sfreq", np.nan),
+        ("sfreq", np.inf),
+        ("sfreq", 1e-307),  # sampling interval overflows
+        ("resolution", np.nan),
+        ("resolution", np.inf),
+        ("resolution", np.array([0.1, np.nan])),
+        ("resolution", 1 + 1j),
+    ],
+)
+def test_invalid_recording_scales(tmp_path, key, value):
+    """Reject invalid timing and scaling before replacing any recording files."""
+    kwargs = dict(
+        sfreq=sfreq, ch_names=ch_names[:2], fname_base=fname, folder_out=tmp_path
+    )
+    write_brainvision(data=data[:2], events=events_array, **kwargs)
+    original = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+    kwargs[key] = value
+    with pytest.raises(ValueError, match=f"(?i){key}"):
+        write_brainvision(data=-data[:2], overwrite=True, **kwargs)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
+
+
 def test_overwrite(tmpdir):
     """Test overwriting behavior."""
     write_brainvision(
