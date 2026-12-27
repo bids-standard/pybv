@@ -1082,30 +1082,32 @@ def test_event_writing(tmpdir):
     vhdr_fname = tmpdir / fname + ".vhdr"
     raw = mne.io.read_raw_brainvision(vhdr_fname=vhdr_fname, preload=True)
 
-    # should be one more, because event[3] is written twice (once per channel)
-    assert len(raw.annotations) == len(events) + 1
+    # The event with two channels is written twice (once per channel). Versions of MNE
+    # with https://github.com/mne-tools/mne-python/pull/14800 read it as one event with
+    # both channels. Older versions read two events and ignore all channels.
+    if any(raw.annotations.ch_names):
+        n_repeats = 1
+        event_ch_names = [("ch_1",), (), (), ("ch_1", "ch_2")]
+    else:
+        n_repeats = 2
+        event_ch_names = [()] * 5
+    assert len(raw.annotations) == len(events) - 1 + n_repeats
+    assert list(raw.annotations.ch_names) == event_ch_names
 
     # note: MNE orders events by onset, use sorted
     onsets = np.array([ev["onset"] / raw.info["sfreq"] for ev in events])
-    onsets = sorted(onsets) + [1.0]  # add duplicate event (due to channels)
+    onsets = sorted(onsets)[:-1] + [1.0] * n_repeats
     np.testing.assert_array_equal(raw.annotations.onset, onsets)
 
-    # MNE does not (yet; at 1.0.3) read ch_names for annotations from vmrk
-    np.testing.assert_array_equal(
-        [i for i in raw.annotations.ch_names], [() for i in range(len(events) + 1)]
-    )
-
     # test duration and description as well
-    durations = [i / raw.info["sfreq"] for i in (1, 10, 1, 1, 1)]
+    durations = [i / raw.info["sfreq"] for i in [1, 10, 1] + [1] * n_repeats]
     np.testing.assert_array_equal(raw.annotations.duration, durations)
 
     descr = [
         "Comment/Some string :-)",
         "Stimulus/S   1",
         "Stimulus/S1234",
-        "Response/R   2",
-        "Response/R   2",
-    ]
+    ] + ["Response/R   2"] * n_repeats
     np.testing.assert_array_equal(raw.annotations.description, descr)
 
     # smoke test forming events from annotations
