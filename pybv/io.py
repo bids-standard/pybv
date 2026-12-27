@@ -121,14 +121,10 @@ def write_brainvision(
         Positive, finite resolution in `unit` in which the data are stored. If float,
         the same resolution is applied to all channels. If array with `n_channels`
         elements, each channel is scaled with its own corresponding resolution from the
-        array. Note that `resolution` is applied on top of the default resolution that a
-        data format (see `fmt`) has. For example, the ``"binary_int16"`` format by
-        design has no floating point support, but when scaling the data in µV for
-        ``0.1`` resolution (default), accurate writing for all values ≥ 0.1 µV is
-        guaranteed. In contrast, the ``"binary_float32"`` format by design alread
-        supports floating points up to 1e-6 resolution, and writing data in µV with 0.1
-        resolution will thus guarantee accurate writing for all values ≥ 1e-7 µV
-        (``1e-6 * 0.1``).
+        array. In ``"binary_int16"`` format, scaled samples are rounded to the nearest
+        integer, with ties rounded to the nearest even integer. For example, at the
+        default resolution of 0.1 µV, a sample of 2.1 µV is stored as 21. In
+        ``"binary_float32"`` format, scaled samples are stored as 32-bit floats.
     unit : str | list of str
         The unit of the exported data. This can be one of ``"V"``, ``"mV"``, ``"µV"``
         (or equivalently ``"uV"``), or ``"nV"``, which will scale the data accordingly.
@@ -792,7 +788,7 @@ def _check_data_in_range(data, dtype):
         if np.isnan(data_min):  # int16 cannot represent NaNs
             return False
         data_max = data.max()
-    if data_min <= fun(dtype).min or data_max >= fun(dtype).max:
+    if data_min < fun(dtype).min or data_max > fun(dtype).max:
         return False
     return True
 
@@ -814,6 +810,11 @@ def _write_bveeg_file(eeg_fname, data, orientation, format, resolution, units): 
             inverse = np.where(overflow, 1 / np.asarray(resolution, float), inverse)
     scaling_factor = np.atleast_2d(inverse).T
     data = _scale_data_to_unit(data, units, extra_scale=scaling_factor)
+
+    if dtype == np.int16:
+        # Scaling can put a sample just off an integer (e.g., 2.1 µV at 0.1 µV). Round
+        # before the range check, or full-scale samples can appear out of range.
+        np.rint(data, out=data)
 
     # convert the data to required format
     if not _check_data_in_range(data, dtype):
