@@ -132,6 +132,7 @@ def write_brainvision(
         The unit of the exported data. This can be one of ``"V"``, ``"mV"``, ``"µV"``
         (or equivalently ``"uV"``), or ``"nV"``, which will scale the data accordingly.
         Defaults to ``"µV"``. Can also be a list of units with one unit per channel.
+        Surrounding whitespace is stripped before scaling and writing the units.
         Non-voltage channels are stored "as is", for example temperature might be
         available in ``"°C"``, which ``pybv`` will not scale.
     fmt : str
@@ -153,6 +154,9 @@ def write_brainvision(
     will still scale the signals accordingly in the exported file. We will also write
     channels with non-voltage units such as °C as is (without scaling). For maximum
     compatibility, all signals should be written as µV.
+
+    Channel names, reference names, units, and the base file name must not contain
+    line breaks because they are written to single-line header fields.
 
     When passing a list of dict to `events`, the event ``type`` that can be passed is
     currently limited to one of ``{"Stimulus", "Response", "Comment"}``. The BrainVision
@@ -270,7 +274,19 @@ def write_brainvision(
             f"Number of channels in unit ({len(unit)}) does not match number of channel"
             f" names ({nchan})"
         )
-    units = unit
+
+    # Each entry in the header and marker files must fit on one line.
+    for field, values in (
+        ("ch_names", ch_names),
+        ("ref_ch_names", ref_ch_names),
+        ("unit", unit),
+        ("fname_base", [str(fname_base)]),
+    ):
+        if any("\n" in value or "\r" in value for value in values):
+            raise ValueError(f"{field} must not contain newlines.")
+
+    # Readers can strip whitespace, so "µV " must be scaled just like "µV".
+    units = [u.strip() for u in unit]
 
     # check units for compatibility with greek lettering
     show_warning = False
@@ -284,8 +300,8 @@ def write_brainvision(
     # only show the warning once if a greek letter was encountered
     if show_warning:
         warn(
-            f"Encountered small Greek letter mu 'μ' or 'u' in unit: {unit}. Converting "
-            "to micro sign 'µ'."
+            "Encountered small Greek letter mu 'μ' or 'u' in a voltage unit. "
+            "Converting to micro sign 'µ'."
         )
 
     # measurement date
