@@ -573,14 +573,42 @@ def test_format_resolution_unit(tmpdir, format, resolution, unit):  # noqa: A002
     if unit is not None:
         assert orig_units[0] == unit.replace("u", "µ")
 
-    # check round trip of data: in binary_int16 format, the tolerance is given by the
-    # lowest resolution
+    # MNE returns volts. Allow at most half a resolution step for int16.
     if format == "binary_int16":
-        absolute_tolerance = np.atleast_2d(resolution).min()
+        half_step = 0.5 * resolution / SUPPORTED_VOLTAGE_SCALINGS[unit]
+        assert_allclose(raw_written.get_data(), data, atol=half_step, rtol=0)
     else:
-        absolute_tolerance = 0
+        assert_allclose(raw_written.get_data(), data)
 
-    assert_allclose(data, raw_written.get_data(), atol=absolute_tolerance)
+
+@pytest.mark.parametrize(
+    "fmt, dtype, limits",
+    [
+        ("binary_int16", "<i2", np.iinfo(np.int16)),
+        ("binary_float32", "<f4", np.finfo(np.float32)),
+    ],
+)
+def test_format_limits(tmp_path, fmt, dtype, limits):
+    """Accept both endpoints and reject values just outside the range."""
+    samples = np.array([limits.min, limits.max], dtype=float)
+    kwargs = dict(
+        sfreq=sfreq,
+        ch_names=["Fz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        fmt=fmt,
+        resolution=1e6,  # unit scale avoids rounding back to the endpoints
+    )
+    if fmt == "binary_int16":
+        outside = samples + [-1, 1]  # anything closer can round to an endpoint
+    else:
+        outside = np.nextafter(samples, [-np.inf, np.inf])
+    for sample in outside:
+        with pytest.raises(ValueError, match="can not be represented"):
+            write_brainvision(data=np.array([[sample]]), **kwargs)
+
+    write_brainvision(data=samples[np.newaxis], **kwargs)
+    assert_array_equal(np.fromfile(tmp_path / f"{fname}.eeg", dtype=dtype), samples)
 
 
 @pytest.mark.parametrize(
@@ -616,6 +644,31 @@ def test_float32_nan_roundtrip(tmp_path, sample):
     )
     raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr", preload=True)
     assert_allclose(raw.get_data(), data)
+
+
+@pytest.mark.parametrize(
+    "data, resolution, expected",
+    [
+        (np.array([2.1e-6, -2.1e-6]), 0.1, [21, -21]),
+        (np.array([1e-6, -1e-6], dtype=np.float32), 1.0, [1, -1]),
+        (np.array([-2.5e-6, -1.5e-6, 0.5e-6, 1.5e-6, 2.5e-6]), 1.0, [-2, -2, 0, 2, 2]),
+        # full-scale samples land just outside the int16 range before rounding
+        (np.array([-32768, 32767]) * 0.11 / 1e6, 0.11, [-32768, 32767]),
+    ],
+)
+def test_int16_rounding(tmp_path, data, resolution, expected):
+    """Preserve whole steps despite roundoff and round half steps to even."""
+    write_brainvision(
+        data=data[np.newaxis],
+        sfreq=sfreq,
+        ch_names=["Fz"],
+        fname_base=fname,
+        folder_out=tmp_path,
+        fmt="binary_int16",
+        resolution=resolution,
+    )
+    samples = np.fromfile(tmp_path / f"{fname}.eeg", dtype="<i2")
+    assert_array_equal(samples, expected)
 
 
 @pytest.mark.parametrize("sfreq", [100, 125, 128, 500, 512, 1000, 1024, 512.1])
@@ -698,6 +751,42 @@ def test_write_multiple_units(tmpdir, unit):
             for idx in range(1, n_chans // 2 + 1)
         ]
     )
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [
+        ("ch_names", ["Fz", "Cz\nref"]),
+        ("ref_ch_names", "left\rright"),
+        ("unit", ["µV", "µV\r\n"]),
+        ("fname_base", "rest\nrun"),
+    ],
+)
+def test_newline_in_header(tmp_path, field, value):
+    """Reject line breaks before writing any part of the recording."""
+    kwargs = dict(ch_names=["Fz", "Cz"], fname_base=fname, folder_out=tmp_path)
+    kwargs[field] = value
+    with pytest.raises(ValueError, match=f"{field} must not contain newlines"):
+        write_brainvision(data=data[:2], sfreq=sfreq, **kwargs)
+    assert not any(tmp_path.iterdir())
+
+
+def test_unit_whitespace(tmp_path):
+    """Scale padded voltage units consistently without editing the caller's list."""
+    units = ["µV ", "\tµV", "uV"]
+    with pytest.warns(UserWarning, match="Converting"):
+        write_brainvision(
+            data=data[:3],
+            sfreq=sfreq,
+            ch_names=ch_names[:3],
+            fname_base=fname,
+            folder_out=tmp_path,
+            unit=units,
+        )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr", preload=True)
+    assert_allclose(raw.get_data(), data[:3])
+    assert list(raw._orig_units.values()) == ["µV"] * 3
+    assert units == ["µV ", "\tµV", "uV"]
 
 
 def test_write_unsupported_units(tmpdir):
@@ -801,6 +890,54 @@ def test_failed_overwrite(tmp_path):
     with pytest.raises(ValueError, match="can not be represented"):
         write_brainvision(data=data + 1, fmt="binary_int16", overwrite=True, **kwargs)
     assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
+
+
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("sfreq", 0),
+        ("sfreq", -1),
+        ("sfreq", np.nan),
+        ("sfreq", np.inf),
+        ("sfreq", 1e-307),  # sampling interval overflows
+        ("resolution", np.nan),
+        ("resolution", np.inf),
+        ("resolution", np.array([0.1, np.nan])),
+        ("resolution", np.array([0.1, 1e-303])),  # unit conversion overflows
+        ("resolution", np.array([0.1, 1e-310])),  # reciprocal overflows
+        ("resolution", 1 + 1j),
+    ],
+)
+def test_invalid_recording_scales(tmp_path, key, value):
+    """Reject invalid timing and scaling before replacing any recording files."""
+    kwargs = dict(
+        sfreq=sfreq, ch_names=ch_names[:2], fname_base=fname, folder_out=tmp_path
+    )
+    samples = data[:2].copy()
+    samples[1] = 0  # An infinite scale would turn a zero reference into NaNs.
+    write_brainvision(data=samples, events=events_array, **kwargs)
+    original = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+
+    kwargs[key] = value
+    with pytest.raises(ValueError, match=f"(?i){key}"):
+        write_brainvision(data=-samples, overwrite=True, **kwargs)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == original
+
+
+def test_small_resolution(tmp_path):
+    """A valid resolution can have a reciprocal too large for float16."""
+    samples = np.array([[1e-6, -2e-6], [0.0, 0.0]])
+    write_brainvision(
+        data=samples,
+        sfreq=sfreq,
+        ch_names=["Fz", "Ref"],
+        ref_ch_names="Ref",
+        fname_base=fname,
+        folder_out=tmp_path,
+        resolution=np.array([1e-6, 1e-6], dtype=np.float16),
+    )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr", preload=True)
+    assert_allclose(raw.get_data(), samples)
 
 
 def test_overwrite(tmpdir):
