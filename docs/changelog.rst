@@ -34,6 +34,10 @@ Here we list a changelog of pybv.
 Current (unreleased)
 ====================
 
+Changelog
+~~~~~~~~~
+- :func:`pybv.write_brainvision` can now write electrode positions with the new ``coordinates`` parameter, by `Stefan Appelhoff`_ (:gh:`167`)
+
 0.9.0 (2026-12-27)
 ==================
 

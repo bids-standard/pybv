@@ -39,6 +39,7 @@ def write_brainvision(
     unit="µV",
     fmt="binary_float32",
     meas_date=None,
+    coordinates=None,
 ):
     """Write raw data to the BrainVision format [1]_.
 
@@ -143,6 +144,17 @@ def write_brainvision(
         cannot store a UTC offset. Naive datetimes and strings are written as
         supplied. Setting a measurement date adds a "New Segment" marker to the
         *.vmrk* file. Pass ``None`` (default) to omit it.
+    coordinates : dict | None
+        The electrode positions as a mapping from channel names in `ch_names` to
+        ``(x, y, z)`` in **meters**. Positions must be in the CapTrak coordinate system:
+        the x-axis points from the left to the right preauricular point, the y-axis
+        points through the nasion, and the z-axis points upwards. ``pybv`` does not
+        transform positions from other coordinate systems. Channels that are not in
+        `coordinates` are marked as having no known position. Defaults to ``None`` (not
+        writing any positions).
+
+        .. note:: MNE-Python sets the type of channels without a known position to
+                  ``"misc"`` if the file contains positions for other channels.
 
     Notes
     -----
@@ -268,6 +280,8 @@ def write_brainvision(
     if np.any(resolution <= 0):
         raise ValueError("Resolution should be > 0")
 
+    coordinates = _chk_coordinates(coordinates, ch_names)
+
     # check unit is single str
     if isinstance(unit, str):
         # convert unit to list, assuming all units are the same
@@ -360,6 +374,7 @@ def write_brainvision(
             format=fmt,
             resolution=resolution,
             units=units,
+            coordinates=coordinates,
         )
     except ValueError:
         if folder_out_created:
@@ -599,6 +614,47 @@ def _chk_events(events, ch_names, n_times):
     return events_out
 
 
+def _chk_coordinates(coordinates, ch_names):
+    """Convert positions in meters to one (radius, theta, phi) per channel.
+
+    The radius is in mm and the angles are in degrees. As in the specification, theta is
+    negative in the left hemisphere, phi is between -90 and 90, and channels without a
+    known position are (0, 0, 0).
+    """
+    if coordinates is None:
+        return None
+    if not isinstance(coordinates, dict):
+        raise ValueError("coordinates must be a dict or None.")
+
+    positions = {str(ch): np.asarray(pos) for ch, pos in coordinates.items()}
+    unknown = set(positions) - set(ch_names)
+    if unknown:
+        raise ValueError(
+            f"coordinates: found channels that are not in the data: {sorted(unknown)}"
+        )
+
+    spherical = np.zeros((len(ch_names), 3))
+    for ch, pos in positions.items():
+        if pos.shape != (3,) or not np.issubdtype(pos.dtype, np.number):
+            raise ValueError(f"coordinates: the position of {ch} must be (x, y, z).")
+        radius = np.linalg.norm(pos)
+        # The origin is reserved for unknown positions. This also rejects NaN.
+        if not 0 < radius < 1:
+            raise ValueError(
+                f"coordinates: the position of {ch} must be finite, in meters, and "
+                "less than 1 m from the origin, but not at the origin."
+            )
+        x, y, z = pos
+        theta = np.degrees(np.arctan2(np.hypot(x, y), z))
+        phi = np.degrees(np.arctan2(y, x))
+        if x < 0:
+            theta = -theta
+            phi = np.degrees(np.arctan(y / x))
+        spherical[ch_names.index(ch)] = radius * 1e3, theta, phi
+    # Adding 0 turns -0 into 0.
+    return np.round(spherical, 4) + 0.0
+
+
 def _chk_fmt(fmt):
     """Check that the format string is valid, return (BV, numpy) datatypes."""
     if fmt not in SUPPORTED_FORMATS:
@@ -730,6 +786,7 @@ def _write_vhdr_file(
     format,  # noqa: A002
     resolution,
     units,
+    coordinates=None,
 ):
     """Write BrainvVision header file."""
     bvfmt, _ = _chk_fmt(format)
@@ -788,6 +845,22 @@ def _write_vhdr_file(
             print(f"Ch{i + 1}={_ch_name},{_ref_ch_name},{resolution},{unit}", file=fout)
 
         print("", file=fout)
+
+        if coordinates is not None:
+            print("[Coordinates]", file=fout)
+            print(
+                "; Each entry: Ch<Channel number>=<Radius in mm>,<Theta in degrees>,"
+                "<Phi in degrees>",
+                file=fout,
+            )
+            print("; Coordinate system: CapTrak. 0,0,0 = unknown position", file=fout)
+            for i, position in enumerate(coordinates):
+                values = ",".join(
+                    np.format_float_positional(value, trim="-") for value in position
+                )
+                print(f"Ch{i + 1}={values}", file=fout)
+            print("", file=fout)
+
         print("[Comment]", file=fout)
         print("", file=fout)
 

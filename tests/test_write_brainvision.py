@@ -1087,3 +1087,78 @@ def test_event_writing(tmpdir):
     _events, _event_id = mne.events_from_annotations(raw)
     for _d in descr:
         assert _d in _event_id
+
+
+def test_coordinates_in_header(tmp_path):
+    """Test electrode positions against values derived by hand."""
+    positions = {
+        "left ear": (-0.08, 0, 0),
+        "right ear": (0.08, 0, 0),
+        "nasion": (0, 0.095, 0),
+        "back": (0, -0.095, 0),
+        "vertex": (0, 0, 0.1),
+        "left front": (-0.05, 0.05, 0),
+        "below": (0.03, 0, -0.03),
+    }
+    write_brainvision(
+        data=np.zeros((8, 10)),
+        sfreq=sfreq,
+        ch_names=["unknown", *positions],
+        fname_base=fname,
+        folder_out=tmp_path,
+        coordinates=positions,
+    )
+    header = (tmp_path / f"{fname}.vhdr").read_text(encoding="utf-8")
+    section = header.split("[Coordinates]\n")[1].split("\n\n[Comment]")[0]
+    assert [line for line in section.splitlines() if not line.startswith(";")] == [
+        "Ch1=0,0,0",
+        "Ch2=80,-90,0",
+        "Ch3=80,90,0",
+        "Ch4=95,90,90",
+        "Ch5=95,90,-90",
+        "Ch6=100,0,0",
+        "Ch7=70.7107,-90,-45",
+        "Ch8=42.4264,135,0",
+    ]
+
+
+def test_coordinates_roundtrip(tmp_path):
+    """Test that MNE-Python reads back the electrode positions."""
+    directions = np.random.default_rng(0).normal(size=(n_chans, 3))
+    positions = 0.095 * directions / np.linalg.norm(directions, axis=1, keepdims=True)
+    write_brainvision(
+        data=data,
+        sfreq=sfreq,
+        ch_names=ch_names,
+        fname_base=fname,
+        folder_out=tmp_path,
+        coordinates=dict(zip(ch_names, positions)),
+    )
+    raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr")
+    ch_pos = raw.get_montage().get_positions()["ch_pos"]
+    assert_allclose([ch_pos[ch] for ch in ch_names], positions, rtol=0, atol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "coordinates, match",
+    [
+        ([(0, 0, 0.1)], "must be a dict"),
+        ({"Cz": (0, 0, 0.1)}, "not in the data: \\['Cz'\\]"),
+        ({"ch_0": (0, 0.1)}, r"must be \(x, y, z\)"),
+        ({"ch_0": (0, 0, np.nan)}, "must be finite"),
+        ({"ch_0": (0, 0, 0)}, "not at the origin"),
+        ({"ch_0": (0, 0, 95)}, "in meters"),
+    ],
+)
+def test_invalid_coordinates(tmp_path, coordinates, match):
+    """Test that unusable electrode positions are rejected before writing files."""
+    with pytest.raises(ValueError, match=match):
+        write_brainvision(
+            data=data,
+            sfreq=sfreq,
+            ch_names=ch_names,
+            fname_base=fname,
+            folder_out=tmp_path,
+            coordinates=coordinates,
+        )
+    assert not list(tmp_path.iterdir())
