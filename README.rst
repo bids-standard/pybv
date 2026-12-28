@@ -163,14 +163,12 @@ Here is an example of the MNE-Python code required to read BrainVision data:
 Exporting from MNE-Python
 -------------------------
 
-If you already have an MNE-Python ``Raw`` object, such as ``raw`` above, pass it
-directly to `mne.export.export_raw <https://mne.tools/stable/generated/mne.export.export_raw.html>`_.
+To save the ``raw`` object from the previous example in BrainVision format,
+call its `export <https://mne.tools/stable/generated/mne.io.Raw.html#mne.io.Raw.export>`_ method.
 
 .. code-block:: python
 
-    import mne
-
-    mne.export.export_raw("recording.vhdr", raw)
+    raw.export("recording.vhdr")
 
 MNE-Python recognizes the ``.vhdr`` extension and uses ``pybv`` to write
 ``recording.vhdr``, ``recording.vmrk`` and ``recording.eeg`` in the same folder.
