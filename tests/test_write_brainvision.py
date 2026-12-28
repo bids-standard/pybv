@@ -1200,24 +1200,28 @@ def test_coordinates_in_header(tmp_path):
     ]
 
 
+@pytest.mark.parametrize("dtype", [float, np.float16])
 @pytest.mark.parametrize("radius", [0.095, 1])
-def test_coordinates_roundtrip(tmp_path, radius):
+def test_coordinates_roundtrip(tmp_path, radius, dtype):
     """Test that MNE-Python reads back the electrode positions."""
     directions = np.random.default_rng(0).normal(size=(n_chans, 3))
     directions /= np.linalg.norm(directions, axis=1, keepdims=True)
+    positions = (radius * directions).astype(dtype)
     write_brainvision(
         data=data,
         sfreq=sfreq,
         ch_names=ch_names,
         fname_base=fname,
         folder_out=tmp_path,
-        coordinates=dict(zip(ch_names, radius * directions)),
+        coordinates=dict(zip(ch_names, positions)),
     )
     raw = mne.io.read_raw_brainvision(tmp_path / f"{fname}.vhdr")
     assert "LPA" not in (tmp_path / f"{fname}.vhdr").read_text(encoding="utf-8")
     ch_pos = raw.get_montage().get_positions()["ch_pos"]
     # MNE-Python scales idealized positions to a head radius of 0.095 m.
-    expected = 0.095 * directions
+    expected = positions.astype(float)
+    if radius == 1:
+        expected *= 0.095 / np.linalg.norm(expected, axis=1, keepdims=True)
     assert_allclose([ch_pos[ch] for ch in ch_names], expected, rtol=0, atol=1e-6)
 
 

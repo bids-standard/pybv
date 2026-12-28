@@ -646,7 +646,9 @@ def _chk_coordinates(coordinates, ch_names):
     for ch, pos in positions.items():
         if pos.shape != (3,) or not np.issubdtype(pos.dtype, np.number):
             raise ValueError(f"coordinates: the position of {ch} must be (x, y, z).")
-        radii[ch] = np.linalg.norm(pos)
+        # Rounding radii in mm and angles to four decimals can overflow in float16.
+        positions[ch] = pos.astype(np.result_type(pos, float), copy=False)
+        radii[ch] = np.linalg.norm(positions[ch])
         # The tolerance allows for coordinates that were rounded to a few decimals.
         if np.isclose(radii[ch], 1, rtol=0, atol=1e-3):
             continue
