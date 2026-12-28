@@ -40,6 +40,7 @@ Changelog
 
 Bug
 ~~~
+- Prevent overflow when writing electrode positions supplied as ``float16`` arrays, by `Aidan Meier`_ (:gh:`170`)
 - Preserve sample values when scaling with ``float16`` or ``float32`` resolutions, by `Aidan Meier`_ (:gh:`162`)
 
 0.9.0 (2026-12-27)
